@@ -4,25 +4,48 @@ using UnityEngine;
 public class PlayerController : MonoBehaviour
 {
     [SerializeField] private GameObject playerObj;
+    [SerializeField] private BoxCollider2D playerArms;
+    [SerializeField] private float spinSensitivity = 100f;
+    private bool usePlayerArms = false;
+    private bool autoSpinArms = false;
     private bool running = false;
 
     void Update()
     {
+        if (running)
+        {
+            if (usePlayerArms)
+            {
+                ManageArmsVisibility(true);
+                SpinArms();
+            }
+            else
+            {
+                ManageArmsVisibility(false);
+            }
+        }
+
         if (PlayerDead() || Input.GetKeyDown(KeyCode.Escape))
         {
             running = false;
             playerObj.SetActive(false);
+            ManageArmsVisibility(false);
         }
+
         if (LevelCompleted())
         {
-            LevelManager.Instance.ChangeLevel(LevelManager.Instance.CurrentLevelNum + 1);
+            int currentLevelNum = LevelManager.Instance.CurrentLevelNum;
+            LevelManager.Instance.ChangeLevel(currentLevelNum + 1);
+            if (currentLevelNum + 1 > 0) usePlayerArms = true;
+            Debug.Log(usePlayerArms);
             running = false;
         }
+
         if (running || Input.GetKeyDown(KeyCode.Space) &&
             IsMouseInBox(LevelManager.Instance.startingColliders[LevelManager.Instance.CurrentLevelNum]))
         {
-            Debug.Log("true now");
             playerObj.SetActive(true);
+            if (!running) playerArms.transform.rotation = Quaternion.identity;
             running = true;
             FollowMouse();
         }
@@ -32,10 +55,8 @@ public class PlayerController : MonoBehaviour
     {
         Vector3 mousePos = Input.mousePosition;
 
-        // Calculate distance along the Z-axis between camera and target
         mousePos.z = Mathf.Abs(startingCollider.transform.position.z - Camera.main.transform.position.z);
 
-        // Converts to the exact world X/Y position at the target's Z depth
         Vector2 worldPos = Camera.main.ScreenToWorldPoint(mousePos);
         bool collides = startingCollider.OverlapPoint(worldPos);
         Debug.Log("collides");
@@ -44,14 +65,20 @@ public class PlayerController : MonoBehaviour
         return true;
     }
 
-    private bool IsPlayerTouching(Vector2 center, float radius, BoxCollider2D startingCollider)
+    private bool IsTouchingPlayerBody(Vector2 center, float radius, BoxCollider2D collider)
     {
-        Vector2 closestPoint = startingCollider.ClosestPoint(center);
+        Vector2 closestPoint = collider.ClosestPoint(center);
+        float distance = Vector2.Distance(center, closestPoint);
+        return distance <= radius;
+    }
 
-        // Calculate distance from circle center to that closest point
+    private bool IsTouchingPlayerAny(Vector2 center, float radius, BoxCollider2D targetCollider, BoxCollider2D playerArms = null)
+    {
+        Vector2 closestPoint = targetCollider.ClosestPoint(center);
         float distance = Vector2.Distance(center, closestPoint);
 
-        return distance <= radius;
+        if (playerArms == null) return distance <= radius;
+        return distance <= radius || targetCollider.Distance(playerArms).isOverlapped;
     }
 
     private void FollowMouse()
@@ -68,18 +95,47 @@ public class PlayerController : MonoBehaviour
         }
     }
 
+    private void SpinArms()
+    {
+        if (autoSpinArms)
+        {
+            float armsSpinSpeed = 100f;
+            playerArms.transform.Rotate(0, 0, armsSpinSpeed * Time.deltaTime);
+            return;
+        }
+
+        int rotateInput = Input.GetKey(KeyCode.A) ? 1 : Input.GetKey(KeyCode.D) ? -1 : 0;
+
+        Debug.Log("rotate input: " + rotateInput);
+
+        playerArms.transform.Rotate(0, 0, rotateInput * spinSensitivity * Time.deltaTime);
+    }
+
+    private void ManageArmsVisibility(bool state)
+    {
+        playerArms.gameObject.SetActive(state);
+    }
+
     private bool PlayerDead()
     {
         if (!running) return false;
-        List<BoxCollider2D> levelColliders = LevelManager.Instance.levelColliders[LevelManager.Instance.CurrentLevelNum].colliders;
+        int currentLevelNum = LevelManager.Instance.CurrentLevelNum;
+        List<BoxCollider2D> levelColliders = LevelManager.Instance.levelColliders[currentLevelNum].colliders;
+        List<BoxCollider2D> boundsCheckColliders = LevelManager.Instance.boundsCheckColliders[currentLevelNum].colliders;
         Vector2 playerCenter = playerObj.transform.position;
         float radius = playerObj.transform.localScale.x * 0.5f;
+
+        for (int i = 0; i < boundsCheckColliders.Count; i++)
+        {
+            if (!IsTouchingPlayerAny(playerCenter, radius, boundsCheckColliders[i], usePlayerArms ? playerArms : null))
+                return true;
+        }
+
         for (int i = 0; i < levelColliders.Count; i++)
         {
-            if (IsPlayerTouching(playerCenter, radius, levelColliders[i]))
-            {
+            if (IsTouchingPlayerAny(playerCenter, radius, levelColliders[i], usePlayerArms ? playerArms : null))
                 return true;
-            }
+
         }
         return false;
     }
@@ -89,7 +145,10 @@ public class PlayerController : MonoBehaviour
         if (!running) return false;
         Vector2 playerCenter = playerObj.transform.position;
         float radius = playerObj.transform.localScale.x * 0.5f;
-        if (IsPlayerTouching(playerCenter, radius, LevelManager.Instance.endColliders[LevelManager.Instance.CurrentLevelNum]))
+        if (IsTouchingPlayerAny(playerCenter,
+        radius,
+        LevelManager.Instance.endColliders[LevelManager.Instance.CurrentLevelNum],
+        usePlayerArms ? playerArms : null))
         {
             return true;
         }

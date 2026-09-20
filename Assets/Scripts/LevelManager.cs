@@ -9,6 +9,7 @@ public class LevelManager : MonoBehaviour
         [SerializeField] public List<BoxCollider2D> colliders;
     }
     public List<BoxCollider2D> startingColliders;
+    public List<LevelColliderPackage> boundsCheckColliders;
     public List<LevelColliderPackage> levelColliders;
     public List<BoxCollider2D> endColliders;
     public static LevelManager Instance { get; private set; }
@@ -27,6 +28,9 @@ public class LevelManager : MonoBehaviour
     public void ChangeLevel(int newLevelNum)
     {
         CurrentLevelNum = newLevelNum;
-        Camera.main.transform.position = Vector3.right * 20 * newLevelNum;
+        Transform cameraT = Camera.main.transform;
+        float cameraXDistancePerLevel = 20f;
+        cameraT.position =  cameraXDistancePerLevel * newLevelNum * Vector3.right 
+        + cameraT.position.z * Vector3.forward;
     }
 }
