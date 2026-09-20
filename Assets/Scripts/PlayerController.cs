@@ -125,18 +125,21 @@ public class PlayerController : MonoBehaviour
         Vector2 playerCenter = playerObj.transform.position;
         float radius = playerObj.transform.localScale.x * 0.5f;
 
+        bool shouldPerish = true;
         for (int i = 0; i < boundsCheckColliders.Count; i++)
         {
-            if (!IsTouchingPlayerAny(playerCenter, radius, boundsCheckColliders[i], usePlayerArms ? playerArms : null))
-                return true;
+            if (IsTouchingPlayerAny(playerCenter, radius, boundsCheckColliders[i], usePlayerArms ? playerArms : null))
+                shouldPerish = false;
         }
+
+        if (shouldPerish) return true;
 
         for (int i = 0; i < levelColliders.Count; i++)
         {
             if (IsTouchingPlayerAny(playerCenter, radius, levelColliders[i], usePlayerArms ? playerArms : null))
                 return true;
-
         }
+        
         return false;
     }
 
